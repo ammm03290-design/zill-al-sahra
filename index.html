@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ظلّ الصحراء — النموذج الأولي</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap');
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b12;color:#fff;font-family:Cairo,system-ui}
+#game{position:fixed;inset:0}canvas{display:block}
+.panel{position:fixed;z-index:2;background:#101722d9;border:1px solid #ffffff20;border-radius:14px;padding:10px 14px;backdrop-filter:blur(8px)}
+#top{top:12px;right:12px;max-width:min(430px,calc(100% - 24px))}
+h1{font-size:18px;margin:0 0 3px}p{font-size:12px;color:#c4cedb;margin:0;line-height:1.7}
+#settings{top:12px;left:12px;display:flex;gap:7px;align-items:center;direction:rtl}
+select,button{font:inherit;color:#fff;background:#253246;border:1px solid #ffffff25;border-radius:9px;padding:7px 10px}
+#hint{bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center}
+#message{position:fixed;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;text-shadow:0 2px 14px #000;pointer-events:none}
+#message strong{font-size:clamp(24px,5vw,44px);display:block}#message span{font-size:13px;color:#e0d7c7}
+#touch{position:fixed;z-index:3;bottom:18px;left:16px;display:none;gap:8px}
+#touch button{width:52px;height:52px;border-radius:50%;font-size:20px;background:#172333cc;touch-action:none}
+@media(pointer:coarse){#touch{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px)}#hint{bottom:132px}}
+#cross{position:fixed;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#fff9;z-index:1;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="game"></div><div id="cross"></div>
+<div id="top" class="panel"><h1>ظِلّ الصحراء</h1><p>نموذج ثلاثي الأبعاد تجريبي — تحرّك بين أطلال القرية وقت الغروب. راقب الضوء… ولا تبتعد عن المصباح.</p></div>
+<div id="settings" class="panel"><label for="quality">الجودة</label><select id="quality"><option value="auto">تلقائي</option><option value="low">منخفضة</option><option value="medium" selected>متوسطة</option><option value="high">عالية</option><option value="ultra">قصوى</option></select><button id="reset">إعادة</button></div>
+<div id="message"><strong>القرية صامتة… أكثر من اللازم</strong><span>استخدم WASD أو أزرار الحركة — حرّك إصبعك على الشاشة للنظر</span></div>
+<div id="hint" class="panel"><p>W A S D للحركة · اسحب الشاشة لتغيير اتجاه النظر · الجودة قابلة للتغيير</p></div>
+<div id="touch"><button data-move="forward" style="grid-column:2">▲</button><button data-move="left" style="grid-column:1;grid-row:2">◀</button><button data-move="back" style="grid-column:2;grid-row:2">▼</button><button data-move="right" style="grid-column:3;grid-row:2">▶</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const root=document.getElementById('game');
+if(!window.THREE){document.getElementById('message').innerHTML='<strong>تعذّر تحميل محرك العرض</strong><span>تأكد من اتصال الإنترنت ثم أعد فتح الصفحة.</span>';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d2b);scene.fog=new THREE.FogExp2(0x242331,.018);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,180);camera.position.set(0,1.7,12);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9eafcf,0x493324,1.35));
+const moon=new THREE.DirectionalLight(0xffd7a0,2.1);moon.position.set(-12,20,8);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);moon.shadow.camera.left=-28;moon.shadow.camera.right=28;moon.shadow.camera.top=28;moon.shadow.camera.bottom=-28;scene.add(moon);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),new THREE.MeshStandardMaterial({color:0x66503a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;scene.add(ground);
+const mat=(c,r=1)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const mud=mat(0x806044),mud2=mat(0x604832),dark=mat(0x29232a),sand=mat(0x9b7950),wood=mat(0x493329);
+function box(x,y,z,sx,sy,sz,m,shadow=true){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=shadow;o.receiveShadow=true;scene.add(o);return o;}
+function house(x,z,w=5,h=3.8,d=5){
+ box(x,h/2,z,w,h,d,mud);
+ box(x,h+.18,z,w+.18,.36,d+.18,mud2);
+ // dark doorway
+ box(x+.6,1.05,z-d/2-.012,1.05,2.1,.05,dark,false);
+ box(x-w*.23,2.05,z-d/2-.02,.75,.65,.06,dark,false);
+ // uneven roof lip
+ box(x,h+.4,z,w+.45,.18,d+.45,sand);
+}
+house(-8,-5,6,4,6);house(1,-10,5,3.4,5);house(10,-3,6,4.5,5);house(-13,8,5,3.5,6);house(5,8,7,4,5);house(17,12,5,3.6,5);
+for(let i=0;i<38;i++){let x=(Math.random()-.5)*65,z=(Math.random()-.5)*65;if(Math.abs(x)<4&&Math.abs(z-12)<6)continue;let h=.35+Math.random()*1.1;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.35+Math.random()*.55,0),mat(i%2?0x554332:0x766047));rock.position.set(x,h*.35,z);rock.scale.y=h;rock.castShadow=true;scene.add(rock);}
+for(let i=0;i<10;i++){let x=(Math.random()-.5)*42,z=(Math.random()-.5)*42;let g=new THREE.Group();let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.08,.13,1.8,5),wood);trunk.position.y=.9;g.add(trunk);let crown=new THREE.Mesh(new THREE.ConeGeometry(.8,2.2,6),mat(0x343b31));crown.position.y=2.5;g.add(crown);g.position.set(x,0,z);g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);}
+const fireLight=new THREE.PointLight(0xff8b3d,22,15,2);fireLight.position.set(0,2,11);scene.add(fireLight);
+const flame=new THREE.Mesh(new THREE.ConeGeometry(.32,1.15,7),new THREE.MeshBasicMaterial({color:0xff9a43}));flame.position.set(0,.65,11);scene.add(flame);
+const pole=new THREE.Mesh(new THREE.CylinderGeometry(.08,.1,2.2,7),wood);pole.position.set(0,1,11);scene.add(pole);
+const stars=new THREE.Group();for(let i=0;i<180;i++){let s=new THREE.Mesh(new THREE.SphereGeometry(.045,5,5),new THREE.MeshBasicMaterial({color:0xd9d5c8}));s.position.set((Math.random()-.5)*130,12+Math.random()*35,(Math.random()-.5)*130);stars.add(s);}scene.add(stars);
+let yaw=0,pitch=0,keys={},move={forward:false,back:false,left:false,right:false},lastX=null,lastY=null;
+function applyQuality(q){let d={low:.75,medium:1,high:1.35,ultra:1.7};if(q==='auto')q=innerWidth<700?'low':'medium';renderer.setPixelRatio(Math.min(devicePixelRatio,d[q]));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=q!=='low';moon.shadow.mapSize.set(q==='ultra'?2048:q==='high'?1536:1024,q==='ultra'?2048:q==='high'?1536:1024);document.getElementById('quality').dataset.actual=q;}
+const quality=document.getElementById('quality');quality.addEventListener('change',()=>applyQuality(quality.value));applyQuality(quality.value);
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape')document.exitPointerLock?.();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+renderer.domElement.addEventListener('click',()=>{if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.();});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.002;pitch-=e.movementY*.002;pitch=Math.max(-1.1,Math.min(1.1,pitch));}});
+renderer.domElement.addEventListener('touchstart',e=>{if(e.touches.length){lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;}},{passive:true});
+renderer.domElement.addEventListener('touchmove',e=>{if(e.touches.length&&lastX!==null){let t=e.touches[0];yaw-=(t.clientX-lastX)*.004;pitch-=(t.clientY-lastY)*.004;pitch=Math.max(-1.1,Math.min(1.1,pitch));lastX=t.clientX;lastY=t.clientY;}},{passive:true});
+renderer.domElement.addEventListener('touchend',()=>{lastX=lastY=null;});
+document.querySelectorAll('[data-move]').forEach(b=>{let k=b.dataset.move;const on=()=>move[k]=true,off=()=>move[k]=false;b.addEventListener('pointerdown',e=>{e.preventDefault();on()});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,off));});
+document.getElementById('reset').onclick=()=>{camera.position.set(0,1.7,12);yaw=0;pitch=0;};
+let clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);let f=(keys.w||keys.arrowup||move.forward?1:0)-(keys.s||keys.arrowdown||move.back?1:0);let r=(keys.d||keys.arrowright||move.right?1:0)-(keys.a||keys.arrowleft||move.left?1:0);let speed=5.2*dt;camera.position.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*speed;camera.position.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*speed;camera.position.x=Math.max(-32,Math.min(32,camera.position.x));camera.position.z=Math.max(-32,Math.min(32,camera.position.z));camera.position.y=1.7;camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;fireLight.intensity=20+Math.sin(performance.now()*.012)*3;flame.scale.y=.85+Math.sin(performance.now()*.02)*.15;renderer.render(scene,camera);}
+animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();applyQuality(quality.value);});
+})();
+</script>
+</body></html>
